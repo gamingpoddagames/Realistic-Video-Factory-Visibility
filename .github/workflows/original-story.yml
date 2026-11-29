@@ -18,7 +18,7 @@ jobs:
           mkdir -p output
           python - <<'PY'
           import asyncio,edge_tts,json,subprocess
-          lines=['පුංචි ලේනෙක් කෑම හොයාගෙන කැලේ ඇවිදගෙන ගියා.','ටික දුරක් යද්දී එයාට ලොකු ගෙඩියක් හම්බ වුණා.','ඒත් ගෙඩිය එකපාරටම පහළට පෙරළෙන්න පටන් ගත්තා.','ලේනාත් ගෙඩිය පස්සෙන් පුළුවන් තරම් වේගයෙන් දිව්වා.','අන්තිමේදී ගෙඩිය නතර වුණා. ලේනා සතුටින් ඒක ළඟට ගියා.']
+          lines=['පුංචි ලේනෙක් කැලේ ඇවිදගෙන ගියා.','ඉස්සරහින් ගෙඩියක් දැකපු ලේනා, ඒ ළඟට ගියා.','එකපාරටම ගෙඩිය ලේනාගෙන් ඈතට පෙරළිලා ගියා.','ලේනාත් ගෙඩිය පස්සෙන් පුළුවන් තරම් වේගයෙන් දිව්වා.','ගෙඩිය නතර වුණා. ලේනා ඒ ළඟටම ගියා.']
           async def main():
               durations=[]
               for i,s in enumerate(lines):
@@ -75,7 +75,7 @@ jobs:
           def key(o,frame,loc):
               o.location=loc;o.keyframe_insert(data_path='location',frame=frame)
           durations=json.load(open('durations.json'))
-          poses=[(-2,-.4,1.5,1.5),(-.4,1.0,1.5,1.5),(1,1,1.5,4.2),(1,3.5,4.2,6),(3.5,5.5,6,6)]
+          poses=[(-2,-.4,1.5,1.5),(-.4,1.0,1.5,1.5),(1,1,1.5,4.2),(1,5.2,4.2,6),(5.2,5.45,6,6)]
           for i,(a,b,c,d) in enumerate(poses):
               n=math.ceil(durations[i]*15)
               for o in [root,nut,cam,tail]: o.animation_data_clear()
@@ -105,9 +105,3 @@ jobs:
         with:
           name: original-squirrel-story
           path: output/
-      - name: Publish to player
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view short-cartoon --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create short-cartoon --repo "$GITHUB_REPOSITORY" --title "Sinhala short" --notes "Original 3D squirrel story"
-          gh release upload short-cartoon output/short.mp4 --clobber --repo "$GITHUB_REPOSITORY"
