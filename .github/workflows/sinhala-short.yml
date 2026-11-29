@@ -1,0 +1,37 @@
+name: Sinhala cartoon short
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/sinhala-short.yml'
+permissions:
+  contents: read
+jobs:
+  short:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pip install edge-tts
+      - name: Download open cartoon
+        run: |
+          for url in 'https://media.w3.org/2010/05/bunny/movie.mp4' 'https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'; do
+            if curl -fL --retry 2 --max-time 240 "$url" -o source.mp4 && ffprobe -v error -show_entries format=duration -of csv=p=0 source.mp4 | awk '$1 > 500 {ok=1} END {exit !ok}'; then break; fi
+            rm -f source.mp4
+          done
+          test -s source.mp4
+      - name: Create Sinhala short
+        run: |
+          mkdir -p output
+          edge-tts --voice si-LK-ThiliniNeural --rate=-8% --text 'මේ වනාන්තරයේ හරිම සාමකාමී හාවෙක් ජීවත් වුණා. එයා සොබාදහමට ගොඩක් ආදරෙයි. ඒත් දඟකාර සතුන් තුන්දෙනෙක් අනිත් සතුන්ට නිතරම කරදර කළා. අන්තිමේදී හාවා එයාලට පාඩමක් උගන්වන්න තීරණය කළා. එයා අපූරු සැලැස්මක් හැදුවා. අනුන්ට කරදර කිරීමෙන් තමන්ටත් කරදර ඇති වෙන බව මේ කතාව අපිට මතක් කරනවා.' --write-media voice.mp3
+          ffmpeg -y -threads 2 -ss 45 -i source.mp4 -t 15 -an -vf 'scale=540:960:force_original_aspect_ratio=decrease,pad=540:960:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=25' -c:v libx264 -threads 2 -preset ultrafast -pix_fmt yuv420p a.mp4
+          ffmpeg -y -threads 2 -ss 180 -i source.mp4 -t 15 -an -vf 'scale=540:960:force_original_aspect_ratio=decrease,pad=540:960:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=25' -c:v libx264 -threads 2 -preset ultrafast -pix_fmt yuv420p b.mp4
+          ffmpeg -y -threads 2 -ss 360 -i source.mp4 -t 25 -an -vf 'scale=540:960:force_original_aspect_ratio=decrease,pad=540:960:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=25' -c:v libx264 -threads 2 -preset ultrafast -pix_fmt yuv420p c.mp4
+          printf "file 'a.mp4'\nfile 'b.mp4'\nfile 'c.mp4'\n" > clips.txt
+          ffmpeg -y -f concat -safe 0 -i clips.txt -i voice.mp3 -map 0:v -map 1:a -c:v copy -af 'highpass=f=75,bass=g=2,apad' -c:a aac -t 55 -movflags +faststart output/short.mp4
+          ffprobe -v error -show_entries format=duration:stream=codec_type output/short.mp4
+          echo 'Big Buck Bunny, Blender Foundation, CC BY 3.0, https://peach.blender.org/ — edited Sinhala narrated excerpts; approximate scene timing.' > output/credits.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sinhala-cartoon-short
+          path: output/
