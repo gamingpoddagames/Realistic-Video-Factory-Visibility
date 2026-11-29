@@ -60,7 +60,9 @@ jobs:
               w.setsampwidth(2)
               w.setframerate(rate)
               w.writeframes(track.tobytes())
-          subprocess.run(['ffmpeg','-y','-i','source.mp4','-i','narration.wav','-map','0:v:0','-map','1:a:0','-c:v','libx264','-threads','2','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-c:a','aac','-shortest','-movflags','+faststart','output/cartoon.mp4'],check=True)
+          subprocess.run(['ffmpeg','-y','-v','error','-i','narration.wav','-c:a','aac','-b:a','96k','narration.m4a'],check=True)
+          subprocess.run(['ffmpeg','-y','-v','error','-i','source.mp4','-i','narration.m4a','-map','0:v:0','-map','1:a:0','-c','copy','-movflags','+faststart','output/cartoon.mp4'],check=True)
+          subprocess.run(['ffprobe','-v','error','-show_entries','format=duration:stream=codec_type,codec_name','output/cartoon.mp4'],check=True)
           with open('output/narration.txt','w') as f:
               for t,s in scenes: f.write(f'{t}s: {s}\n')
           PY
