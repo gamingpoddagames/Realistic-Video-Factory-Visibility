@@ -15,8 +15,14 @@ jobs:
       - run: pip install edge-tts
       - name: Download complete open film
         run: |
-          curl -fL --retry 3 --max-time 240 'https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4' -o source.mp4
-          ffprobe -v error -show_entries format=duration -of csv=p=0 source.mp4 | awk '$1 > 500 {ok=1} END {exit !ok}'
+          for url in 'https://media.w3.org/2010/05/bunny/movie.mp4' 'https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_640x360.m4v' 'https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'; do
+            if curl -fL --retry 2 --max-time 240 "$url" -o source.mp4 && ffprobe -v error -show_entries format=duration -of csv=p=0 source.mp4 | awk '$1 > 500 {ok=1} END {exit !ok}'; then
+              echo "Full film downloaded: $url"
+              exit 0
+            fi
+          done
+          echo 'No complete film source available' >&2
+          exit 1
       - name: Narrate full story
         run: |
           mkdir -p output
