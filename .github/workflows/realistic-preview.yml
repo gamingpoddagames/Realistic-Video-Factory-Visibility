@@ -1,0 +1,27 @@
+name: Realistic video preview
+on:
+  push:
+    paths:
+      - '.github/workflows/realistic-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Fetch sample real footage
+        run: curl --fail --location --retry 3 'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4' -o source.mp4
+      - name: Render vertical preview
+        run: |
+          mkdir -p output
+          ffmpeg -hide_banner -y -i source.mp4 -t 8 -an -vf "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30,eq=contrast=1.06:saturation=1.08,fade=t=in:d=0.5,fade=t=out:st=7.5:d=0.5" -c:v libx264 -pix_fmt yuv420p -movflags +faststart output/preview.mp4
+          ffprobe -v error -show_streams output/preview.mp4
+          echo 'Google hosted sample footage, for technical preview only; no publishing rights asserted.' > output/source.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realistic-video-preview
+          path: output/
