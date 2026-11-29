@@ -1,4 +1,4 @@
-name: Cinematic cartoon preview
+name: Full Sinhala cartoon story
 on:
   workflow_dispatch:
   push:
@@ -7,26 +7,49 @@ on:
 permissions:
   contents: read
 jobs:
-  preview:
+  story:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: pip install edge-tts
-      - name: Fetch open animated film
+      - name: Download complete open film
         run: |
-          for url in 'https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4' 'https://media.w3.org/2010/05/bunny/trailer.mp4'; do
-            if curl -fL --retry 2 --max-time 180 "$url" -o source.mp4 && ffprobe -v error source.mp4; then exit 0; fi
-          done
-          exit 1
-      - name: Render cinematic cartoon preview
+          curl -fL --retry 3 --max-time 240 'https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4' -o source.mp4
+          ffprobe -v error -show_entries format=duration -of csv=p=0 source.mp4 | awk '$1 > 500 {ok=1} END {exit !ok}'
+      - name: Narrate full story
         run: |
           mkdir -p output
-          edge-tts --voice si-LK-ThiliniNeural --rate=-8% --text 'මේ තමයි අපේ කතාවේ පුංචි යාළුවා. සොබාදහම මැද ගෙවෙන එයාගේ දවසේ, අපූරු සිදුවීම් රැසක් අපිට දකින්න ලැබෙනවා.' --write-media voice.mp3
-          ffmpeg -y -i voice.mp3 -af 'highpass=f=75,bass=g=2,treble=g=1,acompressor=threshold=0.125:ratio=2' voice.wav
-          ffmpeg -y -ss 8 -i source.mp4 -i voice.wav -t 16 -map 0:v:0 -map 1:a:0 -vf "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30" -af apad -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart output/cartoon.mp4
-          printf '%s\n' 'Big Buck Bunny — Blender Foundation, CC BY 3.0. https://peach.blender.org/ — edited excerpt with Sinhala narration.' > output/credits.txt
+          python3 - <<'PY'
+          import asyncio, edge_tts, subprocess
+          scenes=[
+          (35,'ලස්සන වනාන්තරයක, විශාල හාවෙක් ජීවත් වුණා. එයා හරිම සාමකාමී සතෙක්.'),
+          (85,'එයා සොබාදහමටත් පුංචි සමනලුන්ටත් හරිම ආදරෙයි.'),
+          (125,'ඒ වනාන්තරයේ දඟකාර සතුන් තුන්දෙනෙකුත් හිටියා. අනිත් සතුන්ට හිරිහැර කරන එක තමයි එයාලගේ විනෝදය.'),
+          (185,'මේ දඟකාරයන්ගේ වැඩ නිසා හාවාගේ සතුට නැති වුණා. අහිංසක සමනලුන්ටත් එයාලගෙන් කරදර සිදු වුණා.'),
+          (245,'හැමදාම නිහඬව හිටපු හාවා, මේ පාර නම් එයාලට පාඩමක් උගන්වන්න තීරණය කළා.'),
+          (300,'එයා වනාන්තරයේ තියෙන දේවල් භාවිත කරලා අපූරු සැලැස්මක් සකස් කළා.'),
+          (355,'දඟකාර සතුන්ට තමන්ගේ වැඩවල ප්‍රතිඵල අත්විඳින්න සිදු වුණා. හාවාගේ සැලැස්මෙන් ගැලවෙන එක ලේසි වුණේ නැහැ.'),
+          (415,'අනිත් අයට කරදර කරමින් හිටපු මේ යාළුවන්ට, දැන් තමන්ටම කරදරවලට මුහුණ දෙන්න සිදු වෙලා.'),
+          (475,'අන්තිමේදී හාවා තමන්ගේ වනාන්තරයේ සතුට නැවත ලබා ගත්තා. අනිත් අයට හිරිහැර කිරීම හොඳ දෙයක් නොවන බව මේ කතාව අපිට මතක් කරනවා.')
+          ]
+          async def main():
+              for i,(t,s) in enumerate(scenes):
+                  await edge_tts.Communicate(s,'si-LK-ThiliniNeural',rate='-8%').save(f'voice{i}.mp3')
+          asyncio.run(main())
+          cmd=['ffmpeg','-y','-i','source.mp4']
+          for i in range(len(scenes)): cmd+=['-i',f'voice{i}.mp3']
+          filters=[]
+          for i,(t,s) in enumerate(scenes):
+              filters.append(f'[{i+1}:a]highpass=f=75,bass=g=2,adelay={t*1000}:all=1[v{i}]')
+          filters.append(''.join(f'[v{i}]' for i in range(len(scenes)))+f'amix=inputs={len(scenes)}:normalize=0,apad[n]')
+          cmd+=['-filter_complex',';'.join(filters),'-map','0:v:0','-map','[n]','-c:v','libx264','-preset','fast','-crf','20','-pix_fmt','yuv420p','-c:a','aac','-shortest','-movflags','+faststart','output/cartoon.mp4']
+          subprocess.run(cmd,check=True)
+          with open('output/narration.txt','w') as f:
+              for t,s in scenes: f.write(f'{t}s: {s}\n')
+          PY
+          echo 'Big Buck Bunny — Blender Foundation, CC BY 3.0, https://peach.blender.org/ — Sinhala narrated adaptation. Narration timings are approximate.' > output/credits.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: cinematic-cartoon
+          name: full-sinhala-cartoon
           path: output/
