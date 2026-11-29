@@ -1,0 +1,53 @@
+name: Sinhala cartoon preview
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cartoon-preview.yml'
+permissions:
+  contents: read
+jobs:
+  cartoon:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng python3-pil
+      - name: Create original animation and speech
+        run: |
+          mkdir -p frames output
+          espeak-ng -v si -s 135 -w voice.wav 'පුංචි හාවා උදේම නැගිට්ටා. අද හරි ලස්සන දවසක්. එයා සතුටින් වත්තට ගියා.'
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import math, wave
+          with wave.open('voice.wav') as w:
+              duration=w.getnframes()/w.getframerate()+1
+          for i in range(math.ceil(duration*24)):
+              t=i/24
+              im=Image.new('RGB',(540,960),'#a9dff7')
+              d=ImageDraw.Draw(im)
+              d.ellipse((380,75,485,180),fill='#ffda65')
+              for x,y in [(30,140),(220,220)]:
+                  for j in range(3):
+                      d.ellipse((x+j*40,y-j%2*18,x+j*40+85,y+45),fill='white')
+              d.ellipse((-300,490,650,1100),fill='#8ccf83')
+              d.ellipse((150,560,900,1100),fill='#65b77a')
+              x=120+min(t/ duration,1)*280
+              y=690-abs(math.sin(t*5))*40
+              d.ellipse((x-65,745,x+65,765),fill='#4d9964')
+              d.ellipse((x-53,y-40,x+53,y+80),fill='#f7e7d6')
+              for dx in [-30,30]:
+                  d.ellipse((x+dx-18,y-158,x+dx+18,y-55),fill='#f7e7d6')
+                  d.ellipse((x+dx-9,y-146,x+dx+9,y-70),fill='#efa6ae')
+              d.ellipse((x-62,y-90,x+62,y+20),fill='#fff3e5')
+              for dx in [-22,22]:
+                  d.ellipse((x+dx-6,y-52,x+dx+6,y-38),fill='#352a38')
+              d.ellipse((x-8,y-31,x+8,y-20),fill='#df8796')
+              d.ellipse((x-9,y-17,x+9,y-17+5+abs(math.sin(t*18))*12),fill='#553644')
+              for dx in [-32,32]:
+                  d.ellipse((x+dx-23,y+48,x+dx+23,y+83),fill='#fff3e5')
+              im.save(f'frames/{i:05d}.png')
+          PY
+          ffmpeg -y -framerate 24 -i frames/%05d.png -i voice.wav -c:v libx264 -pix_fmt yuv420p -c:a aac -af apad -shortest -movflags +faststart output/cartoon.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sinhala-cartoon
+          path: output/cartoon.mp4
