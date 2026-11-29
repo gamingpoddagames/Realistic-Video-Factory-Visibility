@@ -11,7 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pip install edge-tts
       - name: Fetch open animated film
         run: |
           for url in 'https://media.w3.org/2010/05/bunny/trailer.mp4' 'https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4'; do
@@ -21,7 +22,8 @@ jobs:
       - name: Render cinematic cartoon preview
         run: |
           mkdir -p output
-          espeak-ng -v si -s 135 -w voice.wav 'අද අපි බලමු ලස්සන සජීවිකරණ චිත්‍රපටයක දර්ශන කිහිපයක්.'
+          edge-tts --voice si-LK-ThiliniNeural --rate=-8% --text 'මේ බලන්නකෝ. අද අපේ පුංචි යාළුවාට හරි අපූරු දවසක්!' --write-media voice.mp3
+          ffmpeg -y -i voice.mp3 -af 'highpass=f=75,bass=g=2,treble=g=1,acompressor=threshold=0.125:ratio=2' voice.wav
           ffmpeg -y -ss 8 -i source.mp4 -i voice.wav -t 12 -map 0:v:0 -map 1:a:0 -vf "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30" -af apad -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart output/cartoon.mp4
           printf '%s\n' 'Big Buck Bunny — Blender Foundation, CC BY 3.0. https://peach.blender.org/ — edited excerpt with Sinhala narration.' > output/credits.txt
       - uses: actions/upload-artifact@v4
