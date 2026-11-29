@@ -5,7 +5,7 @@ on:
     paths:
       - '.github/workflows/cinematic-cartoon.yml'
 permissions:
-  contents: read
+  contents: write
 jobs:
   story:
     runs-on: ubuntu-latest
@@ -71,3 +71,9 @@ jobs:
         with:
           name: full-sinhala-cartoon
           path: output/
+      - name: Publish playable video release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view full-cartoon --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create full-cartoon --repo "$GITHUB_REPOSITORY" --title "full-cartoon" --notes "Sinhala narrated cartoon"
+          gh release upload full-cartoon output/cartoon.mp4 --clobber --repo "$GITHUB_REPOSITORY"
