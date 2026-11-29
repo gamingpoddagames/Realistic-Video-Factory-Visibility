@@ -14,13 +14,13 @@ permissions:
 jobs:
   video:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install faster-whisper edge-tts deep-translator numpy
+      - run: python -m pip install faster-whisper edge-tts numpy transformers sentencepiece torch
       - name: Download authorized source
         env:
           VIDEO_URL: ${{ inputs.video_url || 'https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov' }}
@@ -33,7 +33,7 @@ jobs:
           python - <<'PY'
           import asyncio, subprocess, wave, array, json
           from faster_whisper import WhisperModel
-          from deep_translator import GoogleTranslator
+          from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
           import edge_tts
           model=WhisperModel('small',device='cpu',compute_type='int8')
           import numpy as np
@@ -44,6 +44,15 @@ jobs:
           segments=[s for s in segments if s.text.strip() and s.no_speech_prob<0.6]
           if not segments: raise SystemExit('No reliable spoken dialogue; choose a dialogue video.')
           voices={'en':'en-US-JennyNeural','si':'si-LK-ThiliniNeural','hi':'hi-IN-SwaraNeural','ta':'ta-IN-PallaviNeural','es':'es-ES-ElviraNeural','fr':'fr-FR-DeniseNeural','ja':'ja-JP-NanamiNeural','ko':'ko-KR-SunHiNeural','de':'de-DE-KatjaNeural','zh':'zh-CN-XiaoxiaoNeural'}
+          langs={'en':'eng_Latn','hi':'hin_Deva','ta':'tam_Taml','es':'spa_Latn','fr':'fra_Latn','ja':'jpn_Jpan','ko':'kor_Hang','de':'deu_Latn','zh':'zho_Hans'}
+          if info.language!='si':
+              model_id='facebook/nllb-200-distilled-600M'
+              tokenizer=AutoTokenizer.from_pretrained(model_id,src_lang=langs[info.language])
+              translator=AutoModelForSeq2SeqLM.from_pretrained(model_id)
+              def translate(text):
+                  inputs=tokenizer(text,return_tensors='pt',truncation=True)
+                  result=translator.generate(**inputs,forced_bos_token_id=tokenizer.convert_tokens_to_ids('sin_Sinh'),max_new_tokens=256)
+                  return tokenizer.batch_decode(result,skip_special_tokens=True)[0]
           voice=voices.get(info.language)
           if not voice: raise SystemExit('Unsupported source language: '+info.language)
           with wave.open('speech.wav') as w: duration=w.getnframes()/w.getframerate()
@@ -56,7 +65,7 @@ jobs:
               with open('output/subtitles.srt','w') as sub,open('output/transcript.jsonl','w') as tr:
                   for i,s in enumerate(segments):
                       original=s.text.strip()
-                      translated=original if info.language=='si' else GoogleTranslator(source='auto',target='si').translate(original)
+                      translated=original if info.language=='si' else translate(original)
                       if not translated: raise RuntimeError('Empty translation')
                       sub.write(f'{i+1}\n{stamp(s.start)} --> {stamp(s.end)}\n{translated}\n\n')
                       tr.write(json.dumps(dict(start=s.start,end=s.end,original=original,sinhala=translated),ensure_ascii=False)+'\n')
