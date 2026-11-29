@@ -1,0 +1,76 @@
+name: Source dialogue Sinhala subtitles
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: Direct MP4 URL of a video you have permission to adapt
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - run: pip install faster-whisper edge-tts deep-translator
+      - name: Download authorized source
+        env:
+          VIDEO_URL: ${{ inputs.video_url }}
+        run: |
+          curl --proto '=https' -fL --max-time 240 "$VIDEO_URL" -o source.mp4
+          ffmpeg -y -i source.mp4 -t 60 -vn -ac 1 -ar 16000 speech.wav
+      - name: Transcribe and dub
+        run: |
+          mkdir -p output
+          python - <<'PY'
+          import asyncio, subprocess, wave, array, json
+          from faster_whisper import WhisperModel
+          from deep_translator import GoogleTranslator
+          import edge_tts
+          model=WhisperModel('small',device='cpu',compute_type='int8')
+          segments,info=model.transcribe('speech.wav',vad_filter=True)
+          segments=[s for s in segments if s.text.strip() and s.no_speech_prob<0.6]
+          if not segments: raise SystemExit('No reliable spoken dialogue; choose a dialogue video.')
+          voices={'en':'en-US-JennyNeural','si':'si-LK-ThiliniNeural','hi':'hi-IN-SwaraNeural','ta':'ta-IN-PallaviNeural','es':'es-ES-ElviraNeural','fr':'fr-FR-DeniseNeural','ja':'ja-JP-NanamiNeural','ko':'ko-KR-SunHiNeural','de':'de-DE-KatjaNeural','zh':'zh-CN-XiaoxiaoNeural'}
+          voice=voices.get(info.language)
+          if not voice: raise SystemExit('Unsupported source language: '+info.language)
+          with wave.open('speech.wav') as w: duration=w.getnframes()/w.getframerate()
+          rate=24000
+          track=array.array('h',[0])*int(duration*rate)
+          def stamp(t):
+              ms=round(t*1000); h,ms=divmod(ms,3600000);m,ms=divmod(ms,60000);s,ms=divmod(ms,1000)
+              return f'{h:02}:{m:02}:{s:02},{ms:03}'
+          async def main():
+              with open('output/subtitles.srt','w') as sub,open('output/transcript.jsonl','w') as tr:
+                  for i,s in enumerate(segments):
+                      original=s.text.strip()
+                      translated=original if info.language=='si' else GoogleTranslator(source='auto',target='si').translate(original)
+                      if not translated: raise RuntimeError('Empty translation')
+                      sub.write(f'{i+1}\n{stamp(s.start)} --> {stamp(s.end)}\n{translated}\n\n')
+                      tr.write(json.dumps(dict(start=s.start,end=s.end,original=original,sinhala=translated),ensure_ascii=False)+'\n')
+                      await edge_tts.Communicate(original,voice).save('line.mp3')
+                      d=float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0','line.mp3']))
+                      window=max(.1,s.end-s.start)
+                      factor=max(1,d/window)
+                      filters=[]
+                      while factor>2:
+                          filters.append('atempo=2');factor/=2
+                      filters.append(f'atempo={factor}')
+                      raw=subprocess.check_output(['ffmpeg','-v','error','-i','line.mp3','-af',','.join(filters),'-ac','1','-ar',str(rate),'-f','s16le','-'])
+                      samples=array.array('h');samples.frombytes(raw)
+                      offset=int(s.start*rate);n=min(len(samples),int(window*rate),max(0,len(track)-offset))
+                      track[offset:offset+n]=samples[:n]
+              with wave.open('dub.wav','wb') as w:
+                  w.setnchannels(1);w.setsampwidth(2);w.setframerate(rate);w.writeframes(track.tobytes())
+          asyncio.run(main())
+          PY
+      - name: Render subtitles
+        run: |
+          ffmpeg -y -threads 2 -i source.mp4 -i dub.wav -map 0:v:0 -map 1:a:0 -vf "scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=720:1280:(ow-iw)/2:(oh-ih)/2,subtitles=output/subtitles.srt:force_style='FontName=Noto Sans Sinhala,FontSize=18,Outline=2,MarginV=24'" -c:v libx264 -threads 2 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest -movflags +faststart output/short.mp4
+          ffprobe -v error -show_entries format=duration output/short.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dialogue-preview
+          path: output/
