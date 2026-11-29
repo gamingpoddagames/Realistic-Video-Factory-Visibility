@@ -1,5 +1,8 @@
 name: Source dialogue Sinhala subtitles
 on:
+  push:
+    paths:
+      - '.github/workflows/dialogue-subtitles.yml'
   workflow_dispatch:
     inputs:
       video_url:
@@ -17,7 +20,7 @@ jobs:
       - run: pip install faster-whisper edge-tts deep-translator
       - name: Download authorized source
         env:
-          VIDEO_URL: ${{ inputs.video_url }}
+          VIDEO_URL: ${{ inputs.video_url || 'https://media.w3.org/2010/05/video/movie_300.mp4' }}
         run: |
           curl --proto '=https' -fL --max-time 240 "$VIDEO_URL" -o source.mp4
           ffmpeg -y -i source.mp4 -t 60 -vn -ac 1 -ar 16000 speech.wav
