@@ -23,7 +23,7 @@ jobs:
       - run: python -m pip install faster-whisper edge-tts deep-translator numpy
       - name: Download authorized source
         env:
-          VIDEO_URL: ${{ inputs.video_url || 'https://media.w3.org/2010/05/video/movie_300.mp4' }}
+          VIDEO_URL: ${{ inputs.video_url || 'https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov' }}
         run: |
           curl --proto '=https' -fL --max-time 240 "$VIDEO_URL" -o source.mp4
           ffmpeg -y -i source.mp4 -t 60 -vn -ac 1 -ar 16000 -c:a pcm_s16le speech.wav
