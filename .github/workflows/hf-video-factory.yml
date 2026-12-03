@@ -21,6 +21,8 @@ jobs:
       - run: pip install huggingface_hub pillow
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-noto-core
       - name: Verify connection and prepare private preview storage
+        if: ${{ env.HF_TOKEN != '' }}
+        continue-on-error: true
         run: |
           python - <<'PY'
           from huggingface_hub import HfApi
@@ -54,7 +56,10 @@ jobs:
         with:
           name: hf-video-preview
           path: preview.mp4
+          if-no-files-found: error
       - name: Save preview to Hugging Face
+        if: ${{ env.HF_TOKEN != '' }}
+        continue-on-error: true
         run: |
           python - <<'PY'
           from huggingface_hub import HfApi
